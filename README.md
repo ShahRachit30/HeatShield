@@ -2,7 +2,7 @@
 
 HeatShield is a full-stack TypeScript + React occupational thermal safety platform engineered for construction zones, traffic marshals, solar arrays, and outdoor delivery fleets across India. It pairs live hyperlocal WBGT heat-stress telemetry with Google Gemini multimodal AI, OpenStreetMap & Maps Grounding, a Three.js 3D rescue simulator, and strict role-based safety workflows. The UI is a single workspace with grouped navigation (Operations, Intelligence, Governance).
 
-**Live demo:** https://heatshield-lfnv.onrender.com  ·  **Team:** NOVAIRE (Rachit Shah, Kartik Lahane, Purvish Nistane), built for Rack It Up 2026.
+**Live demo:** https://heatshield-pro.onrender.com  ·  **Team:** NOVAIRE.
 
 ---
 
