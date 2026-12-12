@@ -762,3 +762,43 @@ test('LocalFileHeatShieldStore persists worksites and users across restarts clea
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Supervisor can add workers to a site roster; duplicates and bad sites are rejected; workers see only themselves', async () => {
+  const supHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${supervisorToken}` };
+  const workerHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${workerToken}` };
+
+  const addRes = await fetch(`${baseUrl}/api/workers`, {
+    method: 'POST',
+    headers: supHeaders,
+    body: JSON.stringify({ name: 'Roster Test', email: 'Worker1@HeatShield.in', assignedSiteId: 'ind-amd-01', phone: '+91 90000 11111' }),
+  });
+  assert.equal(addRes.status, 201);
+  assert.equal((await addRes.json()).worker.email, 'worker1@heatshield.in');
+
+  const workerAddRes = await fetch(`${baseUrl}/api/workers`, {
+    method: 'POST',
+    headers: workerHeaders,
+    body: JSON.stringify({ name: 'Sneaky', email: 'sneaky@heatshield.in', assignedSiteId: 'ind-amd-01' }),
+  });
+  assert.equal(workerAddRes.status, 403);
+
+  const dupRes = await fetch(`${baseUrl}/api/workers`, {
+    method: 'POST',
+    headers: supHeaders,
+    body: JSON.stringify({ name: 'Dup', email: 'worker1@heatshield.in', assignedSiteId: 'ind-amd-01' }),
+  });
+  assert.equal(dupRes.status, 409);
+
+  const badSiteRes = await fetch(`${baseUrl}/api/workers`, {
+    method: 'POST',
+    headers: supHeaders,
+    body: JSON.stringify({ name: 'Nowhere', email: 'nowhere@heatshield.in', assignedSiteId: 'does-not-exist' }),
+  });
+  assert.equal(badSiteRes.status, 404);
+
+  const supDash = await (await fetch(`${baseUrl}/api/dashboard`, { headers: supHeaders })).json();
+  assert.ok(supDash.workers.some((w: { email: string }) => w.email === 'worker1@heatshield.in'));
+
+  const workerDash = await (await fetch(`${baseUrl}/api/dashboard`, { headers: workerHeaders })).json();
+  assert.ok(workerDash.workers.every((w: { email: string }) => w.email === 'worker1@heatshield.in'));
+});

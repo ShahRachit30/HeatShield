@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { LayoutGroup, motion } from 'motion/react';
+import { PILL_SPRING } from './motionKit';
 import {
   ArrowRight,
   Loader2,
@@ -77,61 +79,61 @@ export function AuthView({ onLoginSuccess }: AuthViewProps) {
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 text-stone-900">
       {/* Left Architectural Product Overview Panel (Warm Smoked Stone Glass) */}
-      <section className="hidden lg:flex lg:col-span-6 flex-col justify-between bg-stone-900/92 backdrop-blur-2xl p-12 text-stone-50 border-r border-white/15">
+      <section className="hidden lg:flex lg:col-span-6 flex-col justify-between glass-sidebar p-12 text-stone-900">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-600 text-white">
             <Shield className="h-5 w-5" aria-hidden="true" />
           </div>
-          <span className="font-display text-lg font-bold tracking-tight text-white">
+          <span className="font-display text-lg font-bold tracking-tight text-stone-900">
             HeatShield
           </span>
         </div>
 
         <div className="max-w-lg space-y-8">
           <div className="space-y-4">
-            <p className="text-xs font-semibold tracking-wide text-amber-400">
+            <p className="text-xs font-semibold tracking-wide text-orange-700">
               Occupational Heat Safety &amp; Proof of Protection
             </p>
-            <h1 className="font-display text-4xl font-bold leading-tight tracking-tight text-white text-balance">
+            <h1 className="font-display text-4xl font-bold leading-tight tracking-tight text-stone-900 text-balance">
               Protect outdoor crews before extreme WBGT peaks hit.
             </h1>
-            <p className="text-sm leading-relaxed text-stone-300">
+            <p className="text-sm leading-relaxed text-stone-600">
               Unified microclimate monitoring, Google Gemini 4 thermal intelligence, automated work-rest ratio enforcement, and multilingual voice alerts across India.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 border-t border-stone-800 pt-8">
+          <div className="grid grid-cols-1 gap-4 border-t border-white/70 pt-8">
             <div className="flex items-start gap-3.5">
-              <Thermometer className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+              <Thermometer className="mt-0.5 h-4 w-4 shrink-0 text-stone-700" aria-hidden="true" />
               <div>
-                <div className="text-sm font-semibold text-white">
+                <div className="text-sm font-semibold text-stone-900">
                   ISO 7243 Effective WBGT Engine
                 </div>
-                <p className="mt-0.5 text-xs text-stone-400">
+                <p className="mt-0.5 text-xs text-stone-500">
                   Real-time radiant heat load and metabolic work-rest scheduling per sector.
                 </p>
               </div>
             </div>
 
             <div className="flex items-start gap-3.5">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-stone-700" aria-hidden="true" />
               <div>
-                <div className="text-sm font-semibold text-white">
+                <div className="text-sm font-semibold text-stone-900">
                   Pan-India Micro-Location &amp; Google Maps
                 </div>
-                <p className="mt-0.5 text-xs text-stone-400">
+                <p className="mt-0.5 text-xs text-stone-500">
                   Pinpoint gates, excavation pits, and yard zones with meter-level coordinates and multi-source live weather.
                 </p>
               </div>
             </div>
 
             <div className="flex items-start gap-3.5">
-              <Volume2 className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+              <Volume2 className="mt-0.5 h-4 w-4 shrink-0 text-stone-700" aria-hidden="true" />
               <div>
-                <div className="text-sm font-semibold text-white">
+                <div className="text-sm font-semibold text-stone-900">
                   Google Gemini Multilingual Audio &amp; Vision
                 </div>
-                <p className="mt-0.5 text-xs text-stone-400">
+                <p className="mt-0.5 text-xs text-stone-500">
                   Hindi, Gujarati, and English Gemini TTS broadcasts paired with Gemini Transcribe worker check-ins.
                 </p>
               </div>
@@ -166,36 +168,36 @@ export function AuthView({ onLoginSuccess }: AuthViewProps) {
               </p>
             </div>
 
-            <div className="glass-subcard mt-4 grid grid-cols-2 gap-1 rounded-xl p-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('signin');
-                  setError(null);
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  mode === 'signin'
-                    ? 'bg-white text-stone-900 shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('signup');
-                  setError(null);
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  mode === 'signup'
-                    ? 'bg-white text-stone-900 shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                Create Account
-              </button>
-            </div>
+            <LayoutGroup id="auth-mode">
+              <div className="glass-subcard mt-4 grid grid-cols-2 gap-1 rounded-xl p-1">
+                {([
+                  ['signin', 'Sign In'],
+                  ['signup', 'Create Account'],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    data-glide
+                    onClick={() => {
+                      setMode(id);
+                      setError(null);
+                    }}
+                    className={`relative rounded-lg px-3 py-1.5 font-display text-xs font-semibold ${
+                      mode === id ? 'text-stone-900' : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    {mode === id && (
+                      <motion.span
+                        layoutId="auth-pill"
+                        transition={PILL_SPRING}
+                        className="absolute inset-0 rounded-lg bg-white shadow-[0_6px_14px_-6px_rgba(74,52,28,0.35),inset_0_1px_0_#fff]"
+                      />
+                    )}
+                    <span className="glide-content relative z-10">{label}</span>
+                  </button>
+                ))}
+              </div>
+            </LayoutGroup>
 
             {error && (
               <div
@@ -207,7 +209,7 @@ export function AuthView({ onLoginSuccess }: AuthViewProps) {
             )}
 
             {mode === 'signin' && (
-              <form onSubmit={handleSignIn} className="mt-5 space-y-4">
+              <motion.form key="signin" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} onSubmit={handleSignIn} className="mt-5 space-y-4">
                 <div>
                   <label htmlFor="auth-email" className="block text-xs font-semibold text-stone-700">
                     Work Email
@@ -269,11 +271,11 @@ export function AuthView({ onLoginSuccess }: AuthViewProps) {
                     </>
                   )}
                 </button>
-              </form>
+              </motion.form>
             )}
 
             {mode === 'signup' && (
-              <form onSubmit={handleSignUp} className="mt-5 space-y-4">
+              <motion.form key="signup" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} onSubmit={handleSignUp} className="mt-5 space-y-4">
                 <div>
                   <label htmlFor="signup-name" className="block text-xs font-semibold text-stone-700">
                     Full Name
@@ -355,7 +357,7 @@ export function AuthView({ onLoginSuccess }: AuthViewProps) {
                     </>
                   )}
                 </button>
-              </form>
+              </motion.form>
             )}
           </div>
 

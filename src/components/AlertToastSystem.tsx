@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   Bell,
@@ -247,10 +248,11 @@ export function AlertToastSystem({
 
       {/* Floating Alert Toast Container (Top-Right) */}
       <div
-        className="pointer-events-none fixed top-20 right-4 z-50 flex w-full max-w-md flex-col gap-3"
+        className="pointer-events-none fixed left-4 right-4 top-20 z-50 flex flex-col gap-3 sm:left-auto sm:w-full sm:max-w-md"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >
+        <AnimatePresence mode="popLayout" initial={false}>
         {toasts.map((toast) => {
           const isExtreme = toast.severity === 'Extreme';
           const progressPct = Math.max(
@@ -259,11 +261,16 @@ export function AlertToastSystem({
           );
 
           return (
-            <div
+            <motion.div
               key={toast.id}
+              layout
               role="alert"
               aria-live="assertive"
-              className="glass-panel pointer-events-auto relative overflow-hidden rounded-2xl p-4 text-stone-900 animate-figma-enter"
+              initial={{ opacity: 0, x: 56, scale: 0.96 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 56, scale: 0.97, transition: { duration: 0.18 } }}
+              transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+              className="glass-panel pointer-events-auto relative overflow-hidden rounded-2xl p-4 text-stone-900"
             >
               {/* Severity countdown bar */}
               <div className="absolute inset-x-0 top-0 h-1 bg-stone-200/70">
@@ -382,9 +389,10 @@ export function AlertToastSystem({
                   <span>Acknowledge</span>
                 </button>
               </div>
-            </div>
+            </motion.div>
           );
         })}
+        </AnimatePresence>
       </div>
     </>
   );

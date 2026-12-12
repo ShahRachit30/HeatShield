@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Loader2 } from 'lucide-react';
 import type {
   CheckInAction,
@@ -6,10 +6,12 @@ import type {
   SymptomStatus,
   WaterStatus,
   WorkerCheckIn,
+  WorkerProfile,
 } from '../types/heatshield';
 import { WaterStatusLabel } from './StatusBadge';
 
 interface WorkerCheckInViewProps {
+  linkedWorker?: WorkerProfile | null;
   sites: SiteRecord[];
   checkIns: WorkerCheckIn[];
   selectedSiteId: string;
@@ -47,8 +49,9 @@ export function WorkerCheckInView({
   selectedSiteId,
   onSelectSite,
   onSubmitCheckIn,
+  linkedWorker = null,
 }: WorkerCheckInViewProps) {
-  const [workerName, setWorkerName] = useState('');
+  const [workerName, setWorkerName] = useState(linkedWorker?.name ?? '');
   const [workerRole, setWorkerRole] = useState('');
   const [action, setAction] = useState<CheckInAction>('Rest Break Completed');
   const [waterStatus, setWaterStatus] = useState<WaterStatus>('Adequate');
@@ -62,6 +65,15 @@ export function WorkerCheckInView({
     message: string;
     escalated: boolean;
   } | null>(null);
+
+  useEffect(() => {
+    if (!linkedWorker) return;
+    setWorkerName(linkedWorker.name);
+    if (linkedWorker.assignedSiteId && sites.some((s) => s.id === linkedWorker.assignedSiteId)) {
+      onSelectSite(linkedWorker.assignedSiteId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedWorker?.id]);
 
   const filteredCheckIns = useMemo(() => {
     if (filterSiteId === 'all') return checkIns;
@@ -89,7 +101,7 @@ export function WorkerCheckInView({
         symptomStatus,
         notes: notes.trim(),
       });
-      setWorkerName('');
+      setWorkerName(linkedWorker?.name ?? '');
       setWorkerRole('');
       setNotes('');
       setConfirmationBanner({

@@ -25,7 +25,9 @@ import type {
   WorkerCheckIn,
 } from '../types/heatshield';
 import { RiskStatusLabel } from './StatusBadge';
+import { LayoutGroup, motion } from 'motion/react';
 import { apiFetch } from '../services/apiClient';
+import { EqualizerBars, PILL_SPRING } from './motionKit';
 
 type AiToolTab = 'triage' | 'vision' | 'voice' | 'transcribe' | 'forecast';
 
@@ -112,6 +114,7 @@ export function GeminiAiSuiteView({
     'Extreme heat alert at Sabarmati Riverfront: Move all rebar crews to shaded rest tents immediately and distribute ORS electrolytes.',
   );
   const [voiceLoading, setVoiceLoading] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceResult, setVoiceResult] = useState<GeminiVoiceAlertResult | null>(null);
 
@@ -459,26 +462,38 @@ export function GeminiAiSuiteView({
         </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {SUB_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const active = subTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSubTab(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-                  active
-                    ? 'border-orange-300 bg-orange-50/90 text-orange-900'
-                    : 'border-stone-200/80 bg-white/65 text-stone-600 hover:bg-white hover:text-stone-900'
-                }`}
-              >
-                <Icon className={`h-3.5 w-3.5 ${active ? 'text-orange-600' : 'text-stone-400'}`} aria-hidden="true" />
-                <span>{tab.label}</span>
-                <span className="text-[10px] text-stone-400">· {tab.modelBadge}</span>
-              </button>
-            );
-          })}
+          <LayoutGroup id="ai-tabs">
+            {SUB_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = subTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  data-glide
+                  onClick={() => setSubTab(tab.id)}
+                  className={`relative inline-flex items-center rounded-xl border px-3 py-2 text-xs font-medium whitespace-nowrap ${
+                    active
+                      ? 'border-transparent text-orange-900'
+                      : 'glass-subcard text-stone-600 hover:bg-white hover:text-stone-900'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="ai-tab-pill"
+                      transition={PILL_SPRING}
+                      className="absolute -inset-px rounded-xl border border-orange-300 bg-orange-50/95 shadow-[0_8px_16px_-10px_rgba(234,88,12,0.5)]"
+                    />
+                  )}
+                  <span className="glide-content relative z-10 inline-flex items-center gap-2">
+                    <Icon className={`h-3.5 w-3.5 ${active ? 'text-orange-600' : 'text-stone-400'}`} aria-hidden="true" />
+                    <span>{tab.label}</span>
+                    <span className="text-[10px] text-stone-400">· {tab.modelBadge}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </LayoutGroup>
         </div>
       </section>
 
@@ -858,7 +873,7 @@ export function GeminiAiSuiteView({
             >
               {voiceLoading ? (
                 <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  <EqualizerBars />
                   <span>Synthesizing Gemini TTS Audio...</span>
                 </>
               ) : (
@@ -915,13 +930,16 @@ export function GeminiAiSuiteView({
                           window.speechSynthesis.cancel();
                           const utter = new SpeechSynthesisUtterance(voiceResult.spokenScript);
                           utter.lang = voiceResult.language;
+                          utter.onstart = () => setIsSpeaking(true);
+                          utter.onend = () => setIsSpeaking(false);
+                          utter.onerror = () => setIsSpeaking(false);
                           window.speechSynthesis.speak(utter);
                         }
                       }}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-700"
                     >
-                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Play via Browser Speech Engine ({voiceResult.language})</span>
+                      {isSpeaking ? <EqualizerBars /> : <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                      <span>{isSpeaking ? 'Speaking...' : `Play via Browser Speech Engine (${voiceResult.language})`}</span>
                     </button>
                   </div>
                 )}
@@ -962,6 +980,7 @@ export function GeminiAiSuiteView({
               >
                 {isRecording ? (
                   <>
+                    <EqualizerBars />
                     <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Stop Recording</span>
                   </>

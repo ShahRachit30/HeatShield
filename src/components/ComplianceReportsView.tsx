@@ -1,3 +1,5 @@
+import { LayoutGroup, motion } from 'motion/react';
+import { PILL_SPRING } from './motionKit';
 import { useMemo, useState } from 'react';
 import { AlertCircle, Download, FileText, Loader2, Sparkles } from 'lucide-react';
 import type { RiskLevel, SafetyAlert, SiteRecord, WorkerCheckIn } from '../types/heatshield';
@@ -174,22 +176,30 @@ export function ComplianceReportsView({
             </span>
           </div>
 
-          <div className="glass-subcard flex items-center gap-1 rounded-xl p-1">
-            {(['All', 'Extreme', 'High', 'Moderate', 'Low'] as const).map((level) => (
-              <button
-                key={level}
-                type="button"
-                onClick={() => setRiskFilter(level)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
-                  riskFilter === level
-                    ? 'bg-white text-stone-900 shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
-                }`}
-              >
-                {level}
-              </button>
-            ))}
-          </div>
+          <LayoutGroup id="risk-filter">
+            <div className="glass-subcard flex items-center gap-1 rounded-xl p-1">
+              {(['All', 'Extreme', 'High', 'Moderate', 'Low'] as const).map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  data-glide
+                  onClick={() => setRiskFilter(level)}
+                  className={`relative whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium ${
+                    riskFilter === level ? 'text-stone-900' : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  {riskFilter === level && (
+                    <motion.span
+                      layoutId="risk-pill"
+                      transition={PILL_SPRING}
+                      className="absolute inset-0 rounded-lg bg-white shadow-[0_4px_10px_-4px_rgba(74,52,28,0.3),inset_0_1px_0_#fff]"
+                    />
+                  )}
+                  <span className="glide-content relative z-10">{level}</span>
+                </button>
+              ))}
+            </div>
+          </LayoutGroup>
         </div>
 
         <div className="overflow-x-auto">

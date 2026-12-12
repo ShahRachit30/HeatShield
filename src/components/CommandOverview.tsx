@@ -23,7 +23,9 @@ import type {
   WaterStatus,
   WorkerCheckIn,
 } from '../types/heatshield';
+import { LayoutGroup, motion } from 'motion/react';
 import { apiFetch } from '../services/apiClient';
+import { CountUp, PILL_SPRING, riseChild, staggerParent } from './motionKit';
 import {
   classifySite,
   computeFleetSummary,
@@ -391,60 +393,66 @@ export function CommandOverview({
       </div>
 
       {/* 4-Column KPI Strip */}
-      <section aria-label="Regional safety summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="glass-panel rounded-2xl p-4">
+      <motion.section
+        aria-label="Regional safety summary"
+        variants={staggerParent}
+        initial="hidden"
+        animate="show"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+      >
+        <motion.div variants={riseChild} whileHover={{ y: -3 }} className="glass-panel rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-stone-500">Workers Monitored</span>
             <Users className="h-4 w-4 text-stone-400" aria-hidden="true" />
           </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-stone-900 tabular-nums">
-            {fleet.totalWorkers}
+            <CountUp value={fleet.totalWorkers} />
           </div>
           <p className="mt-1 text-xs text-stone-500">
             Across {fleet.siteCount} live monitored locations · 5 sectors
           </p>
-        </div>
+        </motion.div>
 
-        <div className="glass-panel rounded-2xl p-4">
+        <motion.div variants={riseChild} whileHover={{ y: -3 }} className="glass-panel rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-stone-500">High / Extreme Risk Sites</span>
             <Flame className="h-4 w-4 text-orange-600" aria-hidden="true" />
           </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-stone-900 tabular-nums">
-            {fleet.highOrExtremeSites}
+            <CountUp value={fleet.highOrExtremeSites} />
             <span className="text-sm font-normal text-stone-400"> / {fleet.siteCount}</span>
           </div>
           <p className="mt-1 text-xs text-stone-500">
             {fleet.extremeSites} extreme · {fleet.activeAlertsCount} active alerts
           </p>
-        </div>
+        </motion.div>
 
-        <div className="glass-panel rounded-2xl p-4">
+        <motion.div variants={riseChild} whileHover={{ y: -3 }} className="glass-panel rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-stone-500">Proof of Protection</span>
             <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
           </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-stone-900 tabular-nums">
-            {fleet.proofCompliancePct}%
+            <CountUp value={fleet.proofCompliancePct} suffix="%" />
           </div>
           <p className="mt-1 text-xs text-stone-500">
             {fleet.totalCompletedBreaks} of {fleet.totalScheduledBreaks} scheduled breaks verified
           </p>
-        </div>
+        </motion.div>
 
-        <div className="glass-panel rounded-2xl p-4">
+        <motion.div variants={riseChild} whileHover={{ y: -3 }} className="glass-panel rounded-2xl p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-stone-500">Hydration Readiness</span>
             <Droplets className="h-4 w-4 text-emerald-700" aria-hidden="true" />
           </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-stone-900 tabular-nums">
-            {fleet.waterReadinessPct}%
+            <CountUp value={fleet.waterReadinessPct} suffix="%" />
           </div>
           <p className="mt-1 text-xs text-stone-500">
             {fleet.adequateWaterSites} sites adequate · {fleet.symptomAlertsCount} symptom logs
           </p>
-        </div>
-      </section>
+        </motion.div>
+      </motion.section>
 
       {/* Main Split Workspace: Site Matrix + Selected Site Inspector */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -476,22 +484,30 @@ export function CommandOverview({
               </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap gap-1 rounded-xl bg-stone-200/50 p-1">
-              {SECTORS.map((sector) => (
-                <button
-                  key={sector}
-                  type="button"
-                  onClick={() => setSectorFilter(sector)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    sectorFilter === sector
-                      ? 'bg-white text-stone-900 shadow-xs'
-                      : 'text-stone-600 hover:text-stone-900'
-                  }`}
-                >
-                  {sector}
-                </button>
-              ))}
-            </div>
+            <LayoutGroup id="sector-filter">
+              <div className="glass-subcard mt-3 flex flex-wrap gap-1 rounded-xl p-1">
+                {SECTORS.map((sector) => (
+                  <button
+                    key={sector}
+                    type="button"
+                    data-glide
+                    onClick={() => setSectorFilter(sector)}
+                    className={`relative shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium ${
+                      sectorFilter === sector ? 'text-stone-900' : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    {sectorFilter === sector && (
+                      <motion.span
+                        layoutId="sector-pill"
+                        transition={PILL_SPRING}
+                        className="absolute inset-0 rounded-lg bg-white shadow-[0_4px_10px_-4px_rgba(74,52,28,0.3),inset_0_1px_0_#fff]"
+                      />
+                    )}
+                    <span className="glide-content relative z-10">{sector}</span>
+                  </button>
+                ))}
+              </div>
+            </LayoutGroup>
           </div>
 
           {filteredSites.length === 0 ? (

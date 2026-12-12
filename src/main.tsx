@@ -1,5 +1,8 @@
 import { createRoot } from 'react-dom/client';
+import { MotionConfig } from 'motion/react';
 import App from './App.tsx';
+import { AmbientBackdrop } from './components/AmbientBackdrop';
+import { CursorLight } from './components/CursorLight';
 import './index.css';
 
 (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {
@@ -15,4 +18,10 @@ console.error = (...args: unknown[]) => {
   }
 };
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <MotionConfig reducedMotion="user" transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}>
+    <AmbientBackdrop />
+    <App />
+    <CursorLight />
+  </MotionConfig>,
+);

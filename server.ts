@@ -90,6 +90,49 @@ function extractReadableErrorMessage(error: unknown): string {
   return raw;
 }
 
+
+function stripDataUrl(input: string): string {
+  // Handles data URLs with extra params, e.g. data:audio/webm;codecs=opus;base64,XXXX
+  return input.replace(/^data:[^,]*,/, '').trim();
+}
+
+function normalizeMimeType(mime: string): string {
+  // "audio/webm;codecs=opus" -> "audio/webm"
+  return mime.split(';')[0].trim().toLowerCase();
+}
+
+function pcmToWavBase64(pcmBase64: string, sampleRate = 24000, channels = 1, bitsPerSample = 16): string {
+  const pcm = Buffer.from(pcmBase64, 'base64');
+  const header = Buffer.alloc(44);
+  const byteRate = (sampleRate * channels * bitsPerSample) / 8;
+  const blockAlign = (channels * bitsPerSample) / 8;
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]).toString('base64');
+}
+
+function isModelUnavailableError(error: unknown): boolean {
+  const msg = extractReadableErrorMessage(error).toLowerCase();
+  return (
+    msg.includes('404') ||
+    msg.includes('not found') ||
+    msg.includes('is not supported') ||
+    msg.includes('not available') ||
+    msg.includes('unknown model')
+  );
+}
+
 function isTransientUpstreamError(error: unknown): boolean {
   const msg = extractReadableErrorMessage(error).toLowerCase();
   return (
@@ -126,7 +169,7 @@ async function generateWithRetry<T>(
     } catch (err) {
       lastError = err;
       const hasMoreModels = i < models.length - 1;
-      if (!hasMoreModels || !isTransientUpstreamError(err)) {
+      if (!hasMoreModels || !(isTransientUpstreamError(err) || isModelUnavailableError(err))) {
         throw err;
       }
     }
@@ -271,6 +314,11 @@ export async function createApp(options?: {
   app.get('/api/dashboard', requireAuth, async (req, res) => {
     try {
       const payload = await store.getDashboardData(req.authUser!.sub);
+      if (req.authUser!.role === 'Worker') {
+        // Workers only see their own roster record, never colleagues' contact details.
+        const me = req.authUser!.email.toLowerCase();
+        payload.workers = payload.workers.filter((w) => w.email.toLowerCase() === me);
+      }
       return res.json(payload);
     } catch (error) {
       return res.status(500).json({
@@ -346,8 +394,12 @@ export async function createApp(options?: {
     },
   );
 
-  app.get('/api/workers', requireAuth, async (_req, res) => {
-    const workers = await store.listWorkers();
+  app.get('/api/workers', requireAuth, async (req, res) => {
+    let workers = await store.listWorkers();
+    if (req.authUser!.role === 'Worker') {
+      const me = req.authUser!.email.toLowerCase();
+      workers = workers.filter((w) => w.email.toLowerCase() === me);
+    }
     return res.json({ workers });
   });
 
@@ -365,10 +417,17 @@ export async function createApp(options?: {
       if (!name?.trim() || !email?.includes('@') || !assignedSiteId) {
         return res.status(400).json({ error: 'Worker name, valid email, and assignedSiteId are required.' });
       }
+      const normalizedEmail = email.toLowerCase().trim();
+      if (!(await store.getSite(assignedSiteId))) {
+        return res.status(404).json({ error: 'Selected worksite was not found.' });
+      }
+      if ((await store.listWorkers()).some((w) => w.email.toLowerCase() === normalizedEmail)) {
+        return res.status(409).json({ error: 'A worker with this email is already on the roster.' });
+      }
       const worker: WorkerProfile = {
         id: `wrk-${Date.now()}`,
         name: name.trim(),
-        email: email.toLowerCase().trim(),
+        email: normalizedEmail,
         role: 'Worker',
         assignedSiteId,
         phone: phone?.trim() || '',
@@ -1146,7 +1205,7 @@ export async function createApp(options?: {
         `Computed Metrics: Heat Index ${baseClassification.heatIndexC}°C, Outdoor WBGT ${baseClassification.wbgtC}°C, Workload-Adjusted Effective WBGT ${baseClassification.effectiveWbgtC}°C`,
         `Workload: ${workIntensity} intensity for ${exposureMinutes} minutes continuous exposure`,
         `Current Water Station Status: ${waterStatus || 'Adequate'}`,
-        `Baseline NIOSH/NDMA classification: ${baseClassification.level} (${baseClassification.workRestRatio} work/rest).`,
+        `Baseline NIOSH/NDMA classification: ${baseClassification.level} (${baseClassification.workRestRatio} work/rest). Your riskCategory MUST match this unless conditions clearly justify otherwise; do not exaggerate.`,
         `Provide practical, sector-specific heat safety guidance, ORS hydration scheduling, immediate worker actions, and supervisor proof-of-protection checks.`,
       ].join('\n');
 
@@ -1213,9 +1272,12 @@ export async function createApp(options?: {
 
       const parsed = JSON.parse((response.text ?? '{}').trim()) as Partial<AiRiskAssessment>;
       const validCategories: RiskLevel[] = ['Low', 'Moderate', 'High', 'Extreme'];
-      const riskCategory: RiskLevel = validCategories.includes(parsed.riskCategory as RiskLevel)
-        ? (parsed.riskCategory as RiskLevel)
-        : baseClassification.level;
+      // The WBGT-based classification is the source of truth for the category;
+      // Gemini supplies the narrative, schedules and checklists. This stops the model
+      // from drifting to "Extreme" regardless of the inputs.
+      const riskCategory: RiskLevel = validCategories.includes(baseClassification.level)
+        ? baseClassification.level
+        : (parsed.riskCategory as RiskLevel);
 
       const assessment: AiRiskAssessment = {
         riskCategory,
@@ -1377,7 +1439,7 @@ export async function createApp(options?: {
 
     try {
       const ai = createGeminiClient();
-      const cleanBase64 = imageBase64.replace(/^data:[^;]+;base64,/, '');
+      const cleanBase64 = stripDataUrl(imageBase64);
 
       const { result: response, modelUsed } = await generateWithRetry(
         (model) =>
@@ -1387,7 +1449,7 @@ export async function createApp(options?: {
               parts: [
                 {
                   inlineData: {
-                    mimeType,
+                    mimeType: normalizeMimeType(mimeType),
                     data: cleanBase64,
                   },
                 },
@@ -1525,47 +1587,53 @@ export async function createApp(options?: {
       let ttsNotice = 'Synthesized WAV broadcast ready for immediate playback.';
       let modelUsed = scriptModelUsed;
 
-      try {
-        const ttsResponse = await ai.models.generateContent({
-          model: 'gemini-3.8-flash-lite-tts',
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: spokenScript,
-                  speechMetadata: {
-                    style: 'Clear, authoritative workplace heat safety announcer',
+      const ttsModels = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts', 'gemini-3.8-flash-lite-tts'];
+      const ttsErrors: string[] = [];
+      for (const ttsModel of ttsModels) {
+        try {
+          const ttsResponse = await ai.models.generateContent({
+            model: ttsModel,
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: `Say in a clear, authoritative workplace heat-safety announcer voice: ${spokenScript}`,
                   },
-                } as { text: string; speechMetadata?: { style: string } },
-              ],
-            },
-          ],
-          config: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName },
+                ],
+              },
+            ],
+            config: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName },
+                },
               },
             },
-          },
-        });
+          });
 
-        const inlineAudio =
-          ttsResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data ?? null;
-        if (inlineAudio) {
-          audioBase64Wav = inlineAudio;
-          modelUsed =
-            targetLang === 'en-IN'
-              ? 'gemini-3.8-flash-lite-tts'
-              : `${scriptModelUsed} + gemini-3.8-flash-lite-tts`;
-        } else {
-          ttsNotice =
-            'Localized script ready; Gemini TTS audio track was empty — use Browser Speech playback below.';
+          const audioPart = ttsResponse.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+          const inlineAudio = audioPart?.inlineData?.data ?? null;
+          if (inlineAudio) {
+            const audioMime = (audioPart?.inlineData?.mimeType ?? '').toLowerCase();
+            if (audioMime.includes('wav') || audioMime.includes('wave')) {
+              audioBase64Wav = inlineAudio;
+            } else {
+              // Gemini TTS returns raw 16-bit PCM (usually 24 kHz mono); wrap it so browsers can play it.
+              const rateMatch = audioMime.match(/rate=(\d+)/);
+              audioBase64Wav = pcmToWavBase64(inlineAudio, rateMatch ? Number(rateMatch[1]) : 24000);
+            }
+            modelUsed = targetLang === 'en-IN' ? ttsModel : `${scriptModelUsed} + ${ttsModel}`;
+            break;
+          }
+          ttsErrors.push(`${ttsModel}: empty audio`);
+        } catch (ttsErr) {
+          ttsErrors.push(`${ttsModel}: ${extractReadableErrorMessage(ttsErr)}`);
         }
-      } catch (ttsErr) {
-        const ttsDetail = extractReadableErrorMessage(ttsErr);
-        ttsNotice = `Localized script ready (Gemini TTS note: ${ttsDetail}). Use Browser Speech playback below.`;
+      }
+      if (!audioBase64Wav) {
+        ttsNotice = `Localized script ready, but Gemini TTS audio was unavailable (${ttsErrors.join(' | ').slice(0, 400)}). Use Browser Speech playback below.`;
       }
 
       const voiceAlert: GeminiVoiceAlertResult = {
@@ -1600,7 +1668,8 @@ export async function createApp(options?: {
 
     try {
       const ai = createGeminiClient();
-      const cleanAudio = audioBase64.replace(/^data:[^;]+;base64,/, '');
+      const cleanAudio = stripDataUrl(audioBase64);
+      const audioMime = normalizeMimeType(mimeType);
 
       const { result: transcriptRes, modelUsed } = await generateWithRetry(
         (model) =>
@@ -1610,7 +1679,7 @@ export async function createApp(options?: {
               parts: [
                 {
                   inlineData: {
-                    mimeType,
+                    mimeType: audioMime,
                     data: cleanAudio,
                   },
                 },
@@ -1620,7 +1689,7 @@ export async function createApp(options?: {
               ],
             },
           }),
-        ['gemini-3.5-transcribe', 'gemini-4-hydrogen'],
+        ['gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-4-hydrogen'],
         16000,
       );
 

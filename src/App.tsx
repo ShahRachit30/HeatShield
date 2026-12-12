@@ -10,6 +10,7 @@ import {
   Loader2,
   LocateFixed,
   MapPin,
+  Users,
   Sparkles,
   UserCheck,
 } from 'lucide-react';
@@ -24,10 +25,12 @@ import type {
   SymptomStatus,
   WaterStatus,
   WorkerCheckIn,
+  WorkerProfile,
 } from './types/heatshield';
 import {
   canDispatchAlerts,
   canMutateWorksites,
+  canManageTeam,
   canRunHeatwaveDrill,
   canViewReports,
 } from './utils/rbac';
@@ -53,6 +56,8 @@ import {
   type WorkspaceNavItem,
 } from './components/FigmaWorkspaceLayout';
 import { AlertToastSystem } from './components/AlertToastSystem';
+import { AnimatePresence, motion } from 'motion/react';
+import { TeamRosterView } from './components/TeamRosterView';
 
 type NavTab =
   | 'overview'
@@ -62,6 +67,7 @@ type NavTab =
   | 'india-map'
   | 'game-3d'
   | 'checkins'
+  | 'team'
   | 'alerts'
   | 'reports'
   | 'cloud';
@@ -71,6 +77,7 @@ const ALL_NAV_ITEMS: Array<WorkspaceNavItem & { id: NavTab }> = [
   { id: 'india-map', label: 'All-India Worksite Map', group: 'Operations', icon: MapPin },
   { id: 'map', label: 'Live Thermal Heat Map', group: 'Operations', icon: MapPin },
   { id: 'checkins', label: 'Worker Check-Ins', group: 'Operations', icon: UserCheck },
+  { id: 'team', label: 'Team Roster', group: 'Operations', icon: Users },
   { id: 'alerts', label: 'Alerts & Dispatch', group: 'Operations', icon: BellRing },
   { id: 'risk-ai', label: 'AI Risk Assessment', group: 'Intelligence', icon: Cpu },
   { id: 'gemini-ai', label: 'Gemini Multi-Modal AI', group: 'Intelligence', icon: Sparkles },
@@ -90,12 +97,14 @@ const DEFAULT_GPS_CONSENT: GpsConsentState = {
 export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
+  const [workers, setWorkers] = useState<WorkerProfile[]>([]);
 
   const handleLogout = useCallback(() => {
     void signOutLocal();
     setCurrentUser(null);
     setSites([]);
     setCheckIns([]);
+    setWorkers([]);
     setAlerts([]);
     setPersonalLocation(null);
     setGpsConsent(DEFAULT_GPS_CONSENT);
@@ -177,6 +186,7 @@ export default function App() {
       const data = await res.json();
       setSites(data.sites || []);
       setCheckIns(data.checkIns || []);
+      setWorkers(data.workers || []);
       setAlerts(data.alerts || []);
       setPersonalLocation(data.personalLocation || null);
       if (data.gpsConsent) {
@@ -550,10 +560,37 @@ export default function App() {
     }
   }
 
+  async function handleAddWorker(payload: {
+    name: string;
+    email: string;
+    phone: string;
+    assignedSiteId: string;
+  }) {
+    const res = await apiFetch('/api/workers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((data as { error?: string }).error || 'Unable to add worker.');
+    }
+    setWorkers((prev) => [...prev, (data as { worker: WorkerProfile }).worker]);
+  }
+
+  const linkedWorker = useMemo(
+    () =>
+      currentUser
+        ? (workers.find((w) => w.email.toLowerCase() === currentUser.email.toLowerCase()) ?? null)
+        : null,
+    [workers, currentUser],
+  );
+
   const visibleNavItems = useMemo(() => {
     if (!currentUser) return ALL_NAV_ITEMS;
     return ALL_NAV_ITEMS.filter((item) => {
       if (item.id === 'reports') return canViewReports(currentUser.role);
+      if (item.id === 'team') return canManageTeam(currentUser.role);
       return true;
     });
   }, [currentUser]);
@@ -578,6 +615,7 @@ export default function App() {
   const role = currentUser.role;
 
   return (
+    <>
     <FigmaWorkspaceLayout
       activeTab={activeTab}
       onSelectTab={(id) => setActiveTab(id as NavTab)}
@@ -589,61 +627,6 @@ export default function App() {
       activeAlertsCount={activeAlertsCount}
       canDispatchAlerts={canDispatchAlerts(role)}
     >
-      <AlertToastSystem
-        alerts={alerts}
-        sites={sites}
-        onSelectSite={(siteId) => {
-          setSelectedSiteId(siteId);
-          setActiveTab('india-map');
-        }}
-        onUpdateAlertStatus={canDispatchAlerts(role) ? handleUpdateAlertStatus : undefined}
-      />
-
-      {/* Explicit Personal GPS Consent Dialog */}
-      {consentModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="gps-consent-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/45 p-4 backdrop-blur-xs"
-        >
-          <div className="glass-panel w-full max-w-md space-y-4 rounded-2xl p-6 text-stone-900">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-700">
-                <LocateFixed className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 id="gps-consent-title" className="text-sm font-semibold text-stone-900">
-                  Enable Private Live GPS Telemetry?
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                  Your GPS coordinates are stored under your private personal telemetry partition strictly to show your local WBGT heat advisory. They are never added to employer worksite ledgers, and you can click <strong>Stop Tracking &amp; Clear GPS</strong> anytime to purge stored coordinates.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setConsentModalOpen(false)}
-                disabled={consentSubmitting}
-                className="rounded-xl border border-stone-200 bg-white/80 px-3.5 py-2 text-xs font-medium text-stone-700 hover:bg-white"
-              >
-                Decline
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleApproveGpsConsent()}
-                disabled={consentSubmitting}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
-              >
-                {consentSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-                <span>Agree &amp; Share Live GPS</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {mapsQuotaExceeded && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
           <span>
@@ -790,7 +773,12 @@ export default function App() {
               selectedSiteId={selectedSiteId}
               onSelectSite={setSelectedSiteId}
               onSubmitCheckIn={handleSubmitCheckIn}
+              linkedWorker={linkedWorker}
             />
+          )}
+
+          {activeTab === 'team' && canManageTeam(role) && (
+            <TeamRosterView sites={sites} workers={workers} onAddWorker={handleAddWorker} />
           )}
 
           {activeTab === 'alerts' && (
@@ -817,5 +805,73 @@ export default function App() {
         </>
       )}
     </FigmaWorkspaceLayout>
+
+    <AlertToastSystem
+      alerts={alerts}
+      sites={sites}
+      onSelectSite={(siteId) => {
+        setSelectedSiteId(siteId);
+        setActiveTab('india-map');
+      }}
+      onUpdateAlertStatus={canDispatchAlerts(role) ? handleUpdateAlertStatus : undefined}
+    />
+
+    <AnimatePresence>
+      {consentModalOpen && (
+        <motion.div
+          key="gps-consent"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="gps-consent-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/35 p-4 backdrop-blur-md"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <motion.div
+            className="glass-panel w-full max-w-md space-y-4 rounded-2xl p-6 text-stone-900"
+            initial={{ opacity: 0, scale: 0.92, y: 10, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, scale: 0.96, y: 6, filter: 'blur(4px)' }}
+            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-700">
+                <LocateFixed className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 id="gps-consent-title" className="text-sm font-semibold text-stone-900">
+                  Enable Private Live GPS Telemetry?
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                  Your GPS coordinates are stored under your private personal telemetry partition strictly to show your local WBGT heat advisory. They are never added to employer worksite ledgers, and you can click <strong>Stop Tracking &amp; Clear GPS</strong> anytime to purge stored coordinates.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConsentModalOpen(false)}
+                disabled={consentSubmitting}
+                className="glass-subcard rounded-xl px-3.5 py-2 text-xs font-medium text-stone-700 hover:bg-white"
+              >
+                Decline
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleApproveGpsConsent()}
+                disabled={consentSubmitting}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
+              >
+                {consentSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                <span>Agree &amp; Share Live GPS</span>
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+    </>
   );
 }

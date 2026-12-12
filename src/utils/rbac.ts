@@ -64,3 +64,7 @@ export function canRunHeatwaveDrill(role: UserRole): boolean {
 export function canManageUserRoles(role: UserRole): boolean {
   return role === 'SafetyDirector';
 }
+
+export function canManageTeam(role: UserRole): boolean {
+  return role === 'SafetyDirector' || role === 'SiteSupervisor' || role === 'HseEngineer';
+}
